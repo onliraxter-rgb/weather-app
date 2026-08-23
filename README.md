@@ -1,51 +1,76 @@
-# ⛅ SkyCast — Premium Weather App
+# Zenit - Weather App
 
-A premium, real-time weather app built with React + Vite + Tailwind CSS + Framer Motion.
+A weather web app I built for my college project. It shows real-time weather, a 7-day forecast, hourly chart, air quality index, wind compass, and sunrise/sunset times for any city in the world.
 
-🔗 **Live Demo:** https://onliraxter-rgb.github.io/weather-app
+Live: https://onliraxter-rgb.github.io/weather-app
 
-## Features
+---
 
-- 🌍 **Auto-detect location** via browser geolocation
-- 🔍 **City search** with autocomplete suggestions
-- 🌡️ **Real-time weather** — temperature, feels like, humidity, wind, UV, visibility
-- 📅 **7-day forecast** with animated temperature range bars
-- ⏱ **24-hour hourly** forecast with interactive chart (Recharts)
-- 🌬️ **Air Quality Index** (AQI) with pollutant breakdown
-- 🌅 **Sunrise / Sunset** with animated SVG arc
-- 🧭 **Wind Compass** with animated needle and Beaufort scale
-- 🎨 **Dynamic backgrounds** — changes with weather (sunny/rainy/stormy/snowy/night)
-- ✨ **Glassmorphism** UI with blur effects
-- 🔄 **Live clock** for searched location's timezone
-- °C / °F toggle
-- Fully mobile responsive
+## What it does
 
-## Tech Stack
+- Search any city or auto-detect your location
+- Current temperature, humidity, wind speed, UV index, visibility
+- 24-hour temperature chart
+- 7-day forecast with daily highs and lows
+- Air Quality Index with pollutant breakdown
+- Sunrise and sunset with a live arc showing day progress
+- Wind direction compass with Beaufort scale
+- Switches between Celsius and Fahrenheit
+- Works on mobile too
 
-- **React 18** + **Vite**
-- **Tailwind CSS** — utility-first styling
-- **Framer Motion** — animations
-- **Recharts** — hourly temperature chart
-- **Axios** — API requests
-- **OpenWeatherMap API** — live weather data
+## Built with
 
-## Setup
+- React + Vite
+- Tailwind CSS
+- Framer Motion (animations)
+- Recharts (temperature chart)
+- Open-Meteo API (weather data, completely free)
+- OpenStreetMap Nominatim (city search)
+- Deployed on GitHub Pages
+
+## Running locally
 
 ```bash
 npm install
 npm run dev
 ```
 
-## Deploy to GitHub Pages
+Then open `http://localhost:5173`
+
+## Deploying
 
 ```bash
 npm run deploy
 ```
 
+This builds and pushes to the `gh-pages` branch automatically.
+
 ## API
 
-Powered by [OpenWeatherMap](https://openweathermap.org/api) free tier.
+Uses [Open-Meteo](https://open-meteo.com/) — no API key required. City search uses [Nominatim](https://nominatim.openstreetmap.org/).
+
+## Project structure
+
+```
+src/
+  components/
+    WeatherCard.jsx      # main weather display
+    HourlyChart.jsx      # 24h temperature chart
+    ForecastCard.jsx     # 7-day forecast
+    AirQuality.jsx       # AQI panel
+    SunriseSunset.jsx    # sunrise/sunset arc
+    WindCompass.jsx      # wind direction compass
+    SearchBar.jsx        # city search
+    SkeletonLoader.jsx   # loading state
+  hooks/
+    useWeather.js        # all API logic in one hook
+  utils/
+    weatherUtils.js      # helper functions
+  App.jsx
+  main.jsx
+  index.css
+```
 
 ---
 
-Made with ❤️ for college project by **Harsh (onliraxter-rgb)**
+Made by Harsh for a college web development project.
