@@ -1,95 +1,89 @@
 import { motion } from 'framer-motion';
-import { getAQIInfo } from '../utils/weatherUtils';
+import { getAQI } from '../utils/weatherUtils';
 
-const pollutantInfo = {
-  co: { label: 'CO', unit: 'μg/m³', desc: 'Carbon Monoxide' },
-  no2: { label: 'NO₂', unit: 'μg/m³', desc: 'Nitrogen Dioxide' },
-  o3: { label: 'O₃', unit: 'μg/m³', desc: 'Ozone' },
-  pm2_5: { label: 'PM2.5', unit: 'μg/m³', desc: 'Fine Particles' },
-  pm10: { label: 'PM10', unit: 'μg/m³', desc: 'Coarse Particles' },
-  so2: { label: 'SO₂', unit: 'μg/m³', desc: 'Sulphur Dioxide' },
-};
+const POLLUTANTS = [
+  { key: 'pm2_5',          label: 'PM2.5',  desc: 'Fine Particles',       unit: 'μg/m³' },
+  { key: 'pm10',           label: 'PM10',   desc: 'Coarse Particles',     unit: 'μg/m³' },
+  { key: 'ozone',          label: 'O₃',     desc: 'Ozone',               unit: 'μg/m³' },
+  { key: 'nitrogen_dioxide',label: 'NO₂',   desc: 'Nitrogen Dioxide',    unit: 'μg/m³' },
+  { key: 'sulphur_dioxide', label: 'SO₂',   desc: 'Sulphur Dioxide',     unit: 'μg/m³' },
+  { key: 'carbon_monoxide', label: 'CO',    desc: 'Carbon Monoxide',     unit: 'μg/m³' },
+];
 
-const AirQuality = ({ airQuality }) => {
-  if (!airQuality) return null;
+const MESSAGES = [
+  'Great air — perfect for a walk outside.',
+  'Acceptable air for most people.',
+  'Sensitive groups may experience discomfort.',
+  'Health effects for everyone — limit exposure.',
+  'Avoid outdoor activities — stay inside.',
+];
 
-  const aqiVal = airQuality.main.aqi;
-  const aqiInfo = getAQIInfo(aqiVal);
-  const components = airQuality.components;
+const AirQuality = ({ data }) => {
+  const aqi = data?.aqi;
+  if (!aqi) return null;
 
-  const aqiPercent = ((aqiVal - 1) / 4) * 100;
+  const val    = aqi.european_aqi || 0;
+  const info   = getAQI(val);
+  const msgIdx = val <= 20 ? 0 : val <= 40 ? 1 : val <= 60 ? 2 : val <= 80 ? 3 : 4;
 
   return (
     <motion.div
-      initial={{ opacity: 0, y: 20 }}
+      initial={{ opacity: 0, y: 16 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ delay: 0.5, duration: 0.5 }}
-      className="glass rounded-3xl p-6 shadow-2xl shadow-black/20"
+      transition={{ delay: .4, duration: .45 }}
+      className="card p-6"
     >
-      <h3 className="text-white/60 text-sm font-semibold uppercase tracking-widest mb-5">
-        🌬️ Air Quality Index
+      <h3 className="text-xs font-semibold uppercase tracking-widest mb-5" style={{ color: 'var(--text3)' }}>
+        Air Quality
       </h3>
 
-      {/* AQI Score */}
-      <div className="flex items-center gap-4 mb-6">
+      <div className="flex items-center gap-5 mb-6">
+        {/* Score bubble */}
         <motion.div
           initial={{ scale: 0 }}
           animate={{ scale: 1 }}
-          transition={{ delay: 0.6, type: 'spring', stiffness: 200 }}
+          transition={{ delay: .5, type: 'spring', stiffness: 200 }}
           className="w-20 h-20 rounded-2xl flex flex-col items-center justify-center flex-shrink-0"
-          style={{ background: aqiInfo.bg, border: `2px solid ${aqiInfo.color}30` }}
+          style={{ background: `${info.color}15`, border: `2px solid ${info.color}30` }}
         >
-          <span className="font-black text-3xl number-display" style={{ color: aqiInfo.color }}>{aqiVal}</span>
-          <span className="text-xs font-bold" style={{ color: aqiInfo.color }}>AQI</span>
+          <span className="serif num font-bold text-3xl" style={{ color: info.color }}>{val}</span>
+          <span className="text-[10px] font-bold uppercase tracking-wider" style={{ color: info.color }}>AQI</span>
         </motion.div>
+
         <div>
-          <p className="font-bold text-xl" style={{ color: aqiInfo.color }}>{aqiInfo.label}</p>
-          <p className="text-white/50 text-sm mt-1">
-            {aqiVal === 1 && 'Air quality is excellent. Perfect for outdoor activities!'}
-            {aqiVal === 2 && 'Air quality is acceptable for most people.'}
-            {aqiVal === 3 && 'Sensitive groups may experience discomfort.'}
-            {aqiVal === 4 && 'Everyone may experience health effects.'}
-            {aqiVal === 5 && 'Health warnings — avoid outdoor activities.'}
-          </p>
+          <p className="text-xl font-bold mb-1" style={{ color: info.color }}>{info.label}</p>
+          <p className="text-sm leading-relaxed" style={{ color: 'var(--text2)' }}>{MESSAGES[msgIdx]}</p>
         </div>
       </div>
 
-      {/* AQI Bar */}
-      <div className="mb-6">
-        <div className="h-3 rounded-full overflow-hidden mb-2"
-          style={{ background: 'linear-gradient(90deg, #22c55e, #84cc16, #f59e0b, #f97316, #ef4444)' }}>
-          <div className="relative h-full">
-            <motion.div
-              className="absolute top-1/2 -translate-y-1/2 w-4 h-4 bg-white rounded-full shadow-lg"
-              style={{ boxShadow: `0 0 8px ${aqiInfo.color}` }}
-              initial={{ left: '0%' }}
-              animate={{ left: `calc(${aqiPercent}% - 8px)` }}
-              transition={{ delay: 0.7, duration: 1, ease: 'easeOut' }}
-            />
-          </div>
+      {/* Gradient bar */}
+      <div className="mb-1.5">
+        <div className="h-2.5 rounded-full overflow-hidden relative mb-2"
+          style={{ background: 'linear-gradient(90deg,#22c55e,#84cc16,#f59e0b,#f97316,#ef4444)' }}>
+          <motion.div
+            className="absolute top-1/2 -translate-y-1/2 w-4 h-4 bg-white rounded-full shadow-md ring-2"
+            style={{ ringColor: info.color }}
+            initial={{ left: '0%' }}
+            animate={{ left: `calc(${Math.min(info.pct, 96)}% - 8px)` }}
+            transition={{ delay: .6, duration: 1, ease: 'easeOut' }}
+          />
         </div>
-        <div className="flex justify-between text-white/30 text-xs">
+        <div className="flex justify-between text-[10px] font-medium uppercase tracking-wide" style={{ color: 'var(--text3)' }}>
           <span>Good</span><span>Fair</span><span>Moderate</span><span>Poor</span><span>Very Poor</span>
         </div>
       </div>
 
       {/* Pollutants */}
-      <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
-        {Object.entries(pollutantInfo).map(([key, info]) => {
-          const val = components[key];
-          if (val === undefined) return null;
+      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 mt-5">
+        {POLLUTANTS.map(p => {
+          const v = aqi[p.key];
+          if (v === undefined || v === null) return null;
           return (
-            <motion.div
-              key={key}
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              transition={{ delay: 0.8 }}
-              className="glass-dark rounded-2xl p-3"
-            >
-              <div className="text-white/50 text-xs mb-1">{info.desc}</div>
-              <div className="text-white font-bold text-sm number-display">{val.toFixed(1)}</div>
-              <div className="text-white/30 text-xs">{info.unit}</div>
-            </motion.div>
+            <div key={p.key} className="stat-box p-3">
+              <div className="text-[10px] mb-1" style={{ color: 'var(--text3)' }}>{p.desc}</div>
+              <div className="font-bold text-sm num" style={{ color: 'var(--text)' }}>{v.toFixed(1)}</div>
+              <div className="text-[10px]" style={{ color: 'var(--text3)' }}>{p.unit}</div>
+            </div>
           );
         })}
       </div>

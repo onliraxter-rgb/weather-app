@@ -1,76 +1,78 @@
 import { motion } from 'framer-motion';
-import { getWeatherEmoji, formatTemp, formatDay } from '../utils/weatherUtils';
+import { getWMO, formatTemp, formatDay } from '../utils/weatherUtils';
 
-const ForecastCard = ({ forecast, unit, timezone }) => {
-  if (!forecast || forecast.length === 0) return null;
+const ForecastCard = ({ data, unit }) => {
+  if (!data?.daily) return null;
+  const { time, weather_code, temperature_2m_max, temperature_2m_min, precipitation_probability_max } = data.daily;
+
+  const allHighs = temperature_2m_max.map(t => formatTemp(t, unit));
+  const allLows  = temperature_2m_min.map(t => formatTemp(t, unit));
+  const gMax = Math.max(...allHighs);
+  const gMin = Math.min(...allLows);
+  const range = gMax - gMin || 1;
 
   return (
     <motion.div
-      initial={{ opacity: 0, y: 20 }}
+      initial={{ opacity: 0, y: 16 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ delay: 0.4, duration: 0.5 }}
-      className="glass rounded-3xl p-6 shadow-2xl shadow-black/20"
+      transition={{ delay: .35, duration: .45 }}
+      className="card p-6"
     >
-      <h3 className="text-white/60 text-sm font-semibold uppercase tracking-widest mb-5">
-        📅 7-Day Forecast
+      <h3 className="text-xs font-semibold uppercase tracking-widest mb-2" style={{ color: 'var(--text3)' }}>
+        7-Day Forecast
       </h3>
 
-      <div className="space-y-2">
-        {forecast.map((day, i) => {
-          const emoji = getWeatherEmoji(day.weather[0].id);
-          const high = formatTemp(day.main.temp_max, unit);
-          const low = formatTemp(day.main.temp_min, unit);
-          const dayName = i === 0 ? 'Today' : formatDay(day.dt, timezone);
-          const pop = Math.round((day.pop || 0) * 100);
-
-          // Temp bar relative width
-          const allHighs = forecast.map(f => formatTemp(f.main.temp_max, unit));
-          const allLows = forecast.map(f => formatTemp(f.main.temp_min, unit));
-          const globalMax = Math.max(...allHighs);
-          const globalMin = Math.min(...allLows);
-          const range = globalMax - globalMin || 1;
-          const barStart = ((low - globalMin) / range) * 100;
-          const barWidth = ((high - low) / range) * 100;
+      <div>
+        {time.slice(0, 7).map((t, i) => {
+          const { emoji, label } = getWMO(weather_code[i], true);
+          const hi  = formatTemp(temperature_2m_max[i], unit);
+          const lo  = formatTemp(temperature_2m_min[i], unit);
+          const pop = precipitation_probability_max[i] || 0;
+          const barStart = ((lo - gMin) / range) * 100;
+          const barWidth = ((hi - lo)   / range) * 100;
+          const dayName = i === 0 ? 'Today' : formatDay(t);
 
           return (
             <motion.div
               key={i}
-              initial={{ opacity: 0, x: -20 }}
+              initial={{ opacity: 0, x: -12 }}
               animate={{ opacity: 1, x: 0 }}
-              transition={{ delay: 0.1 + i * 0.06 }}
-              className="flex items-center gap-4 py-3 px-4 rounded-2xl hover:bg-white/5 transition-colors"
+              transition={{ delay: .05 + i * .05 }}
+              className="flex items-center gap-3 py-3 rounded-xl px-2 transition-colors hover:bg-[var(--bg)]"
+              style={{ borderBottom: i < 6 ? '1px solid var(--border-soft)' : 'none' }}
             >
               {/* Day */}
-              <span className="text-white font-semibold w-14 flex-shrink-0 text-sm">{dayName}</span>
+              <span className="w-12 text-sm font-semibold flex-shrink-0" style={{ color: 'var(--text)' }}>
+                {dayName}
+              </span>
 
-              {/* Icon */}
-              <span className="text-2xl w-9 flex-shrink-0 text-center">{emoji}</span>
+              {/* Emoji */}
+              <span className="text-2xl flex-shrink-0 w-8 text-center">{emoji}</span>
 
-              {/* Description + Rain */}
+              {/* Condition + rain */}
               <div className="flex-1 min-w-0">
-                <span className="text-white/50 text-xs capitalize truncate block">
-                  {day.weather[0].description}
-                  {pop > 0 && <span className="ml-1 text-blue-400">💧{pop}%</span>}
-                </span>
-                {/* Temperature Bar */}
-                <div className="w-full bg-white/10 rounded-full h-1.5 mt-1.5 relative overflow-hidden">
+                <div className="flex items-center gap-2 mb-1.5">
+                  <span className="text-xs truncate" style={{ color: 'var(--text3)' }}>{label}</span>
+                  {pop > 0 && (
+                    <span className="text-xs font-medium" style={{ color: '#3b82f6' }}>{pop}%💧</span>
+                  )}
+                </div>
+                {/* Temp bar */}
+                <div className="relative w-full h-1.5 rounded-full" style={{ background: 'var(--bg2)' }}>
                   <motion.div
                     className="absolute h-full rounded-full"
-                    style={{
-                      left: `${barStart}%`,
-                      background: 'linear-gradient(90deg, #60a5fa, #fbbf24)',
-                    }}
+                    style={{ left: `${barStart}%`, background: `linear-gradient(90deg, #60a5fa, #d97706)` }}
                     initial={{ width: 0 }}
-                    animate={{ width: `${barWidth}%` }}
-                    transition={{ delay: 0.3 + i * 0.06, duration: 0.8, ease: 'easeOut' }}
+                    animate={{ width: `${Math.max(barWidth, 4)}%` }}
+                    transition={{ delay: .3 + i * .05, duration: .7, ease: 'easeOut' }}
                   />
                 </div>
               </div>
 
               {/* Temps */}
-              <div className="flex items-center gap-2 flex-shrink-0">
-                <span className="text-white/40 text-sm number-display">{low}°</span>
-                <span className="text-white font-bold text-sm number-display">{high}°</span>
+              <div className="flex items-center gap-2 flex-shrink-0 num">
+                <span className="text-sm" style={{ color: 'var(--text3)' }}>{lo}°</span>
+                <span className="text-sm font-bold" style={{ color: 'var(--text)' }}>{hi}°</span>
               </div>
             </motion.div>
           );

@@ -1,119 +1,114 @@
 import { motion } from 'framer-motion';
 import { formatTime } from '../utils/weatherUtils';
 
-const SunriseSunset = ({ sunrise, sunset, dt, timezone }) => {
-  if (!sunrise || !sunset) return null;
+const SunriseSunset = ({ data }) => {
+  if (!data?.daily) return null;
+  const { sunrise, sunset } = data.daily;
+  if (!sunrise?.[0] || !sunset?.[0]) return null;
 
-  const sunriseTime = formatTime(sunrise, timezone);
-  const sunsetTime = formatTime(sunset, timezone);
+  const riseStr   = sunrise[0];
+  const setStr    = sunset[0];
+  const nowStr    = data.current.time;
+  const riseTime  = new Date(riseStr);
+  const setTime   = new Date(setStr);
+  const nowTime   = new Date(nowStr);
+  const isDay     = data.current.is_day === 1;
+  const progress  = Math.max(0, Math.min(1, (nowTime - riseTime) / (setTime - riseTime)));
 
-  // Calculate sun position (0-1 arc)
-  const currentDt = dt + timezone;
-  const sunriseDt = sunrise + timezone;
-  const sunsetDt = sunset + timezone;
-  const progress = Math.max(0, Math.min(1, (currentDt - sunriseDt) / (sunsetDt - sunriseDt)));
-  const isDay = currentDt >= sunriseDt && currentDt <= sunsetDt;
+  // SVG arc geometry
+  const W = 260, H = 120, pad = 24;
+  const cx = W / 2, cy = H, r = (W - pad * 2) / 2;
 
-  // Arc path - semi-circle: from left (sunrise) to right (sunset)
-  const W = 280, H = 130, pad = 20;
-  const cx = W / 2, cy = H - 10, r = (W - 2 * pad) / 2;
+  // Sun position on upper semicircle (left = sunrise, right = sunset)
+  const angle = Math.PI - progress * Math.PI;
+  const sunX  = cx + r * Math.cos(angle);
+  const sunY  = cy - r * Math.sin(angle);
 
-  // Sun position along arc
-  const angle = Math.PI - progress * Math.PI; // pi to 0 (left to right on upper semi-circle)
-  const sunX = cx + r * Math.cos(angle);
-  const sunY = cy - r * Math.sin(angle);
+  const dayLength = Math.round((setTime - riseTime) / 60000);
+  const dayH = Math.floor(dayLength / 60);
+  const dayM = dayLength % 60;
 
   return (
     <motion.div
-      initial={{ opacity: 0, y: 20 }}
+      initial={{ opacity: 0, y: 16 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ delay: 0.45, duration: 0.5 }}
-      className="glass rounded-3xl p-6 shadow-2xl shadow-black/20"
+      transition={{ delay: .3, duration: .45 }}
+      className="card p-6"
     >
-      <h3 className="text-white/60 text-sm font-semibold uppercase tracking-widest mb-5">
-        🌅 Sunrise & Sunset
+      <h3 className="text-xs font-semibold uppercase tracking-widest mb-5" style={{ color: 'var(--text3)' }}>
+        Sunrise & Sunset
       </h3>
 
       <div className="flex flex-col items-center">
-        {/* SVG Arc */}
-        <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} className="w-full max-w-xs">
+        <svg width={W} height={H + 10} viewBox={`0 0 ${W} ${H + 10}`} className="w-full max-w-[260px]">
           {/* Background arc */}
           <path
             d={`M ${pad} ${cy} A ${r} ${r} 0 0 1 ${W - pad} ${cy}`}
-            fill="none"
-            stroke="rgba(255,255,255,0.1)"
-            strokeWidth="3"
-            strokeLinecap="round"
+            fill="none" stroke="var(--border)" strokeWidth="2.5" strokeLinecap="round"
           />
+
           {/* Progress arc */}
           {isDay && (
             <motion.path
               d={`M ${pad} ${cy} A ${r} ${r} 0 0 1 ${W - pad} ${cy}`}
               fill="none"
-              stroke="url(#sunGrad)"
-              strokeWidth="3"
+              stroke="url(#sGrad)"
+              strokeWidth="2.5"
               strokeLinecap="round"
               strokeDasharray={`${Math.PI * r}`}
-              strokeDashoffset={`${Math.PI * r * (1 - progress)}`}
               initial={{ strokeDashoffset: Math.PI * r }}
               animate={{ strokeDashoffset: Math.PI * r * (1 - progress) }}
-              transition={{ duration: 1.5, ease: 'easeOut', delay: 0.5 }}
+              transition={{ delay: .5, duration: 1.2, ease: 'easeOut' }}
             />
           )}
           <defs>
-            <linearGradient id="sunGrad" x1="0" y1="0" x2="1" y2="0">
-              <stop offset="0%" stopColor="#f97316" />
-              <stop offset="100%" stopColor="#fbbf24" />
+            <linearGradient id="sGrad" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0%"   stopColor="#f97316" />
+              <stop offset="100%" stopColor="#f59e0b" />
             </linearGradient>
           </defs>
 
-          {/* Sun dot */}
+          {/* Sun */}
           {isDay && (
-            <motion.g
-              initial={{ opacity: 0, scale: 0 }}
-              animate={{ opacity: 1, scale: 1 }}
-              transition={{ delay: 0.8 }}
-            >
-              {/* Glow */}
-              <circle cx={sunX} cy={sunY} r="12" fill="rgba(251,191,36,0.2)" />
-              <circle cx={sunX} cy={sunY} r="7" fill="#fbbf24" />
-              <circle cx={sunX} cy={sunY} r="4" fill="#fef08a" />
+            <motion.g initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: .9 }}>
+              <circle cx={sunX} cy={sunY} r={13} fill="#fef9c3" />
+              <circle cx={sunX} cy={sunY} r={7}  fill="#fbbf24" />
+              <circle cx={sunX} cy={sunY} r={4}  fill="#fef08a" />
             </motion.g>
           )}
 
           {/* Horizon line */}
-          <line x1={pad} y1={cy} x2={W - pad} y2={cy} stroke="rgba(255,255,255,0.1)" strokeWidth="1" strokeDasharray="4 4" />
+          <line x1={pad - 6} y1={cy} x2={W - pad + 6} y2={cy}
+            stroke="var(--border)" strokeWidth="1" strokeDasharray="4 4" />
 
-          {/* Sunrise dot */}
-          <circle cx={pad} cy={cy} r="5" fill="#f97316" />
-          {/* Sunset dot */}
-          <circle cx={W - pad} cy={cy} r="5" fill="#818cf8" />
+          {/* Endpoint dots */}
+          <circle cx={pad}      cy={cy} r="4" fill="#f97316" />
+          <circle cx={W - pad}  cy={cy} r="4" fill="#818cf8" />
         </svg>
 
-        {/* Times */}
-        <div className="flex justify-between w-full mt-3 px-2">
-          <div className="text-center">
-            <div className="text-2xl mb-1">🌅</div>
-            <div className="text-white font-bold text-sm">{sunriseTime}</div>
-            <div className="text-white/40 text-xs">Sunrise</div>
+        {/* Times row */}
+        <div className="w-full flex justify-between items-end mt-4 px-1">
+          <div>
+            <div className="text-2xl mb-0.5">🌅</div>
+            <div className="font-bold text-sm num" style={{ color: 'var(--text)' }}>{formatTime(riseStr)}</div>
+            <div className="text-xs" style={{ color: 'var(--text3)' }}>Sunrise</div>
           </div>
+
           <div className="text-center">
-            {isDay ? (
-              <>
-                <div className="text-white/60 text-xs mb-1">Day Progress</div>
-                <div className="text-white font-bold text-lg number-display">{Math.round(progress * 100)}%</div>
-              </>
-            ) : (
-              <>
-                <div className="text-white/60 text-xs mb-1">Current</div>
-                <div className="text-white font-bold text-sm">🌙 Night</div>
-              </>
+            <div className="text-xs mb-1" style={{ color: 'var(--text3)' }}>{isDay ? 'Daylight' : 'Night'}</div>
+            {isDay
+              ? <div className="font-bold num" style={{ color: 'var(--text)' }}>{dayH}h {dayM}m</div>
+              : <div className="text-xl">🌙</div>
+            }
+            {isDay && (
+              <div className="text-xs mt-0.5" style={{ color: 'var(--text3)' }}>{Math.round(progress * 100)}% done</div>
             )}
           </div>
-          <div className="text-center">
-            <div className="text-2xl mb-1">🌇</div>
-            <div className="text-white font-bold text-sm">{sunsetTime}</div>
-            <div className="text-white/40 text-xs">Sunset</div>
+
+          <div className="text-right">
+            <div className="text-2xl mb-0.5">🌇</div>
+            <div className="font-bold text-sm num" style={{ color: 'var(--text)' }}>{formatTime(setStr)}</div>
+            <div className="text-xs" style={{ color: 'var(--text3)' }}>Sunset</div>
           </div>
         </div>
       </div>

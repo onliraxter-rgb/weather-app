@@ -1,155 +1,182 @@
 import { useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
-import { API_KEY, BASE_URL, GEO_URL } from '../utils/weatherUtils';
+
+const METEO = 'https://api.open-meteo.com/v1/forecast';
+const AIR   = 'https://air-quality-api.open-meteo.com/v1/air-quality';
+const NOM   = 'https://nominatim.openstreetmap.org';
+
+const CURRENT = [
+  'temperature_2m','relative_humidity_2m','apparent_temperature',
+  'is_day','precipitation','weather_code','cloud_cover',
+  'wind_speed_10m','wind_direction_10m','wind_gusts_10m',
+  'surface_pressure','visibility',
+].join(',');
+
+const HOURLY = [
+  'temperature_2m','relative_humidity_2m','weather_code',
+  'precipitation_probability','apparent_temperature',
+].join(',');
+
+const DAILY = [
+  'weather_code','temperature_2m_max','temperature_2m_min',
+  'sunrise','sunset','precipitation_sum',
+  'precipitation_probability_max','wind_speed_10m_max','uv_index_max',
+].join(',');
 
 const useWeather = () => {
-  const [weather, setWeather] = useState(null);
-  const [forecast, setForecast] = useState(null);
-  const [hourly, setHourly] = useState(null);
-  const [airQuality, setAirQuality] = useState(null);
+  const [data,    setData]    = useState(null);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState(null);
-  const [locationName, setLocationName] = useState('');
+  const [error,   setError]   = useState(null);
+  const [city,    setCity]    = useState('');
 
-  const fetchWeatherByCoords = useCallback(async (lat, lon) => {
+  const fetchByCoords = useCallback(async (lat, lon, name = '') => {
     setLoading(true);
     setError(null);
     try {
-      const [currentRes, forecastRes, airRes] = await Promise.all([
-        axios.get(`${BASE_URL}/weather`, {
-          params: { lat, lon, appid: API_KEY, units: 'metric' }
+      const [meteo, air] = await Promise.all([
+        axios.get(METEO, {
+          params: {
+            latitude:        lat.toFixed(4),
+            longitude:       lon.toFixed(4),
+            current:         CURRENT,
+            hourly:          HOURLY,
+            daily:           DAILY,
+            timezone:        'auto',
+            forecast_days:   7,
+            wind_speed_unit: 'kmh',
+          },
         }),
-        axios.get(`${BASE_URL}/forecast`, {
-          params: { lat, lon, appid: API_KEY, units: 'metric', cnt: 40 }
-        }),
-        axios.get(`${BASE_URL}/air_pollution`, {
-          params: { lat, lon, appid: API_KEY }
-        })
+        axios.get(AIR, {
+          params: {
+            latitude:  lat.toFixed(4),
+            longitude: lon.toFixed(4),
+            current:   'european_aqi,pm10,pm2_5,carbon_monoxide,nitrogen_dioxide,sulphur_dioxide,ozone',
+          },
+        }).catch(() => null),
       ]);
 
-      setWeather(currentRes.data);
-      setLocationName(`${currentRes.data.name}, ${currentRes.data.sys.country}`);
-
-      // Process 5-day forecast — pick one entry per day (noon or closest)
-      const list = forecastRes.data.list;
-      const dailyMap = {};
-      list.forEach(item => {
-        const date = new Date(item.dt * 1000);
-        const day = date.toDateString();
-        if (!dailyMap[day]) {
-          dailyMap[day] = { items: [] };
+      // Reverse geocode if no name supplied
+      let displayName = name;
+      if (!displayName) {
+        try {
+          const rev = await axios.get(`${NOM}/reverse`, {
+            params: { lat, lon, format: 'json' },
+            headers: { 'Accept-Language': 'en-US,en' },
+          });
+          const a = rev.data.address || {};
+          const place = a.city || a.town || a.village || a.county || a.state || 'Unknown';
+          const cc    = a.country_code?.toUpperCase() || '';
+          displayName = cc ? `${place}, ${cc}` : place;
+        } catch {
+          displayName = `${lat.toFixed(2)}°, ${lon.toFixed(2)}°`;
         }
-        dailyMap[day].items.push(item);
-      });
+      }
+      setCity(displayName);
 
-      const dailyForecasts = Object.values(dailyMap).slice(0, 7).map(dayData => {
-        const items = dayData.items;
-        const maxTemp = Math.max(...items.map(i => i.main.temp_max));
-        const minTemp = Math.min(...items.map(i => i.main.temp_min));
-        const noon = items.find(i => new Date(i.dt * 1000).getUTCHours() >= 11) || items[0];
-        return {
-          ...noon,
-          main: { ...noon.main, temp_max: maxTemp, temp_min: minTemp }
-        };
-      });
+      // Find current hour slice for hourly data
+      const nowStr   = meteo.data.current.time;
+      const times    = meteo.data.hourly.time;
+      let   curIdx   = times.findIndex(t => t >= nowStr);
+      if (curIdx < 0) curIdx = 0;
+      const slice = (arr) => arr.slice(curIdx, curIdx + 25);
 
-      setForecast(dailyForecasts);
-      setHourly(list.slice(0, 24)); // next 8 entries (24h)
-      setAirQuality(airRes.data.list[0]);
+      setData({
+        current: meteo.data.current,
+        hourly: {
+          time:                     slice(times),
+          temperature_2m:           slice(meteo.data.hourly.temperature_2m),
+          relative_humidity_2m:     slice(meteo.data.hourly.relative_humidity_2m),
+          weather_code:             slice(meteo.data.hourly.weather_code),
+          precipitation_probability:slice(meteo.data.hourly.precipitation_probability),
+          apparent_temperature:     slice(meteo.data.hourly.apparent_temperature),
+        },
+        daily:   meteo.data.daily,
+        aqi:     air?.data?.current ?? null,
+        lat, lon,
+      });
     } catch (err) {
       console.error(err);
-      if (err.response?.status === 401) {
-        setError('Invalid API key. Please check your configuration.');
-      } else if (err.response?.status === 404) {
-        setError('Location not found. Try a different city name.');
-      } else if (!navigator.onLine) {
+      if (!navigator.onLine) {
         setError('No internet connection. Please check your network.');
       } else {
-        setError('Failed to fetch weather data. Please try again.');
+        setError('Could not load weather data. Please try again.');
       }
     } finally {
       setLoading(false);
     }
   }, []);
 
-  const searchCity = useCallback(async (cityName) => {
+  const searchCity = useCallback(async (q) => {
+    if (!q.trim()) return;
     setLoading(true);
     setError(null);
     try {
-      const geoRes = await axios.get(`${GEO_URL}/direct`, {
-        params: { q: cityName, limit: 1, appid: API_KEY }
+      const res = await axios.get(`${NOM}/search`, {
+        params: { q, format: 'json', limit: 1, addressdetails: 1 },
+        headers: { 'Accept-Language': 'en-US,en' },
       });
-      if (!geoRes.data || geoRes.data.length === 0) {
-        setError(`City "${cityName}" not found. Try a different name.`);
+      if (!res.data?.length) {
+        setError(`"${q}" not found. Try a different city name.`);
         setLoading(false);
         return;
       }
-      const { lat, lon } = geoRes.data[0];
-      await fetchWeatherByCoords(lat, lon);
-    } catch (err) {
-      console.error(err);
-      setError('Could not find that city. Please try again.');
+      const p  = res.data[0];
+      const a  = p.address || {};
+      const cn = a.city || a.town || a.village || p.display_name.split(',')[0];
+      const cc = a.country_code?.toUpperCase() || '';
+      await fetchByCoords(parseFloat(p.lat), parseFloat(p.lon), cc ? `${cn}, ${cc}` : cn);
+    } catch {
+      setError('Search failed. Please try again.');
       setLoading(false);
     }
-  }, [fetchWeatherByCoords]);
+  }, [fetchByCoords]);
 
-  const getSuggestions = useCallback(async (query) => {
-    if (query.length < 2) return [];
+  const getSuggestions = useCallback(async (q) => {
+    if (q.length < 2) return [];
     try {
-      const res = await axios.get(`${GEO_URL}/direct`, {
-        params: { q: query, limit: 5, appid: API_KEY }
+      const res = await axios.get(`${NOM}/search`, {
+        params: { q, format: 'json', limit: 7, addressdetails: 1 },
+        headers: { 'Accept-Language': 'en-US,en' },
       });
-      return res.data.map(c => ({
-        name: c.name,
-        country: c.country,
-        state: c.state,
-        lat: c.lat,
-        lon: c.lon,
-        display: c.state ? `${c.name}, ${c.state}, ${c.country}` : `${c.name}, ${c.country}`
-      }));
+      const seen = new Set();
+      return res.data
+        .filter(p => ['city','town','village','municipality','administrative'].includes(p.addresstype || p.type))
+        .map(p => {
+          const a     = p.address || {};
+          const name  = a.city || a.town || a.village || p.display_name.split(',')[0];
+          const state = a.state || '';
+          const cc    = a.country_code?.toUpperCase() || '';
+          const disp  = [name, state, cc].filter(Boolean).join(', ');
+          if (seen.has(disp)) return null;
+          seen.add(disp);
+          return { display: disp, lat: parseFloat(p.lat), lon: parseFloat(p.lon) };
+        })
+        .filter(Boolean)
+        .slice(0, 5);
     } catch {
       return [];
     }
   }, []);
 
   const detectLocation = useCallback(() => {
-    if (!navigator.geolocation) {
-      setError('Geolocation is not supported by your browser.');
-      return;
-    }
+    const ipFallback = () =>
+      axios.get('https://ipapi.co/json/')
+        .then(r => fetchByCoords(r.data.latitude, r.data.longitude, `${r.data.city}, ${r.data.country_code}`))
+        .catch(() => searchCity('Mumbai'));
+
+    if (!navigator.geolocation) { ipFallback(); return; }
+
     setLoading(true);
     navigator.geolocation.getCurrentPosition(
-      (pos) => fetchWeatherByCoords(pos.coords.latitude, pos.coords.longitude),
-      (err) => {
-        setLoading(false);
-        if (err.code === 1) {
-          setError('Location access denied. Please search for a city manually.');
-        } else {
-          setError('Could not detect your location. Please search manually.');
-        }
-      },
-      { timeout: 10000 }
+      pos => fetchByCoords(pos.coords.latitude, pos.coords.longitude),
+      ()  => ipFallback(),
+      { timeout: 8000, enableHighAccuracy: false },
     );
-  }, [fetchWeatherByCoords]);
+  }, [fetchByCoords, searchCity]);
 
-  // Load default city on mount
-  useEffect(() => {
-    detectLocation();
-  }, []);
+  useEffect(() => { detectLocation(); }, []);
 
-  return {
-    weather,
-    forecast,
-    hourly,
-    airQuality,
-    loading,
-    error,
-    locationName,
-    searchCity,
-    getSuggestions,
-    detectLocation,
-    fetchWeatherByCoords,
-  };
+  return { data, loading, error, city, searchCity, getSuggestions, detectLocation, fetchByCoords };
 };
 
 export default useWeather;
